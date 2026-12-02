@@ -18,7 +18,7 @@ Windows(Windows 11)、Mac(Apple M4, macOS Sequoia)及びLinux(Ubuntu 22.04)環�
 なお、レイアウト認識モデルのバックボーンにDINOv3を蒸留したViT-Tinyモデルを利用しています。同梱の当館による学習済モデルを使用する場合には、次のDINOv3ライセンスについても遵守をお願いいたします。
 https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md
 
-本リポジトリが利用しているDEIMv2は2025年10月時点のコードを利用しています。したがって、DEIMv2部分に適用されるライセンスはApache-2.0ライセンスです。
+本リポジトリが利用しているDEIMv2は2025年10月時点のコミットをフォークしています。したがって、DEIMv2部分に適用されるライセンスはApache-2.0ライセンスとなります。
 https://github.com/Intellindust-AI-Lab/DEIMv2/tree/726dee043b1f62f5c31ca8de5d2d9f2f6ccf38a4
 
 
