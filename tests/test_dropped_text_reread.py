@@ -8,6 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from ocr import RecogLine, _split_line_image, process_cascade
 
+FULL = "いろはにほへとちりぬるをわかよたれそつねならむうゐのおくやまけふこえてあさきゆ"
+
 
 class FakeRecognizer:
     """渡された行画像の長辺に応じて、決めておいた文字列を返す。"""
@@ -47,8 +49,8 @@ class DroppedTextRereadTests(unittest.TestCase):
     def test_short_result_is_reread_with_the_100_char_model(self):
         for vertical in (False, True):
             with self.subTest(vertical=vertical):
-                text, calls = run(make_line(40, vertical), 2, text50="あ" * 15, text100="あ" * 8 + "い" * 25 + "あ" * 7)
-                self.assertEqual(text, "あ" * 8 + "い" * 25 + "あ" * 7)
+                text, calls = run(make_line(40, vertical), 2, text50=FULL[:8] + FULL[33:], text100=FULL)
+                self.assertEqual(text, FULL)
                 self.assertEqual(calls, [800])
 
     def test_line_is_split_when_the_100_char_model_also_drops_text(self):
@@ -56,20 +58,29 @@ class DroppedTextRereadTests(unittest.TestCase):
             with self.subTest(vertical=vertical):
                 text, calls = run(
                     make_line(60, vertical), 1,
-                    text100=lambda length: "あ" * 20 if length == 1200 else "あ" * 10 + "い" * 20)
-                self.assertEqual(text, ("あ" * 10 + "い" * 20) * 2)
+                    text100=lambda length: FULL[:10] * 2 if length == 1200 else FULL[:30])
+                self.assertEqual(text, FULL[:30] * 2)
                 # 行全体は1回だけ読み、あとは2分割した画像を読む。
                 self.assertEqual(calls[0], 1200)
                 self.assertEqual(len(calls), 3)
                 self.assertEqual(sum(calls[1:]), 1200)
 
     def test_original_result_is_kept_unless_dropped_text_is_recovered(self):
-        # 短くなる / 別の文字列になる(繰り返し) / わずかに増えるだけ / 長すぎる
-        for reread in ("あ" * 5, "0" * 60, "あ" * 10 + "、", "あ" * 100):
+        # 短くなる / 別の文字列になる / わずかに増えるだけ / 長すぎる / 同じ文字の繰り返しが付く
+        before = FULL[:10]
+        for reread in (FULL[:5], FULL[10:40], before + "、", FULL * 2, before + "0" * 20):
             with self.subTest(reread=reread):
-                text, _ = run(make_line(30), 3, text30="あ" * 10,
+                text, _ = run(make_line(30), 3, text30=before,
                               text100=lambda length: reread if length == 600 else "")
-                self.assertEqual(text, "あ" * 10)
+                self.assertEqual(text, before)
+
+    def test_nearly_empty_result_is_not_reread(self):
+        # 元の文字がほとんど無いと、読み直しの結果が正しいかを判断できない。
+        for before in ("", "い", "いろ"):
+            with self.subTest(before=before):
+                text, calls = run(make_line(30), 3, text30=before, text100=FULL[:30])
+                self.assertEqual(text, before)
+                self.assertEqual(calls, [])
 
     def test_widely_spaced_line_is_not_reread(self):
         blank = [i for i in range(40) if i % 4]
@@ -87,8 +98,8 @@ class DroppedTextRereadTests(unittest.TestCase):
     def test_order_of_lines_is_kept(self):
         lines = [RecogLine(make_line(40), 0, 2), RecogLine(make_line(12), 1, 3), RecogLine(make_line(40), 2, 2)]
         result = process_cascade(
-            lines, FakeRecognizer("う" * 12), FakeRecognizer("あ" * 15), FakeRecognizer("あ" * 40))
-        self.assertEqual(result, ["あ" * 40, "う" * 12, "あ" * 40])
+            lines, FakeRecognizer("う" * 12), FakeRecognizer(FULL[:15]), FakeRecognizer(FULL))
+        self.assertEqual(result, [FULL, "う" * 12, FULL])
 
     def test_blank_and_empty_images_are_accepted(self):
         for img in (np.full((20, 800, 3), 255, dtype=np.uint8), np.zeros((0, 10, 3), dtype=np.uint8)):

@@ -11,6 +11,7 @@ from parseq import PARSEQ
 from yaml import safe_load
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
+from itertools import groupby
 import time
 import shutil
 import json
@@ -665,6 +666,8 @@ MAX_CHARS_PER_EXPECTED = 2.5
 # 抜けた文字列が戻ったとみなすのに必要な、増えた文字数と、元の文字が順に残っている割合。
 MIN_RECOVERED_CHARS = 5
 MIN_KEPT_RATIO = 0.6
+# 元の認識結果がこれより短いと、元の文字が残っているかを判断できないため、読み直さない。
+MIN_ORIGINAL_CHARS = 3
 # 短い行は数文字の差で比が大きく動くため、対象にしない。
 MIN_EXPECTED_CHARS = 10
 # 地の色との差(0-255)がこれを超える画素を、文字の画素とみなす。
@@ -688,6 +691,10 @@ def _expected_char_count(npimg:np.ndarray) -> float:
 def _count_chars(text:str) -> int:
     return len("".join(text.split()))
 
+def _repeated_char_count(text:str) -> int:
+    """同じ文字が5回以上続く部分の、合計の文字数。"""
+    return sum(len(run) for _,group in groupby(text) if len(run:=list(group))>=5)
+
 def _split_line_image(npimg:np.ndarray):
     """行画像を中央付近の、最も文字の載っていない位置で2つに分ける。"""
     h,w=npimg.shape[:2]
@@ -704,6 +711,9 @@ def _has_recovered_text(before:str,after:str,expected:float) -> bool:
     before,after="".join(before.split()),"".join(after.split())
     if len(after)<len(before)+MIN_RECOVERED_CHARS or len(after)>expected*MAX_CHARS_PER_EXPECTED:
         return False
+    # 同じ文字の繰り返しで長くなった結果は、抜けた文字列が戻ったものではない。
+    if _repeated_char_count(after)>=_repeated_char_count(before)+MIN_RECOVERED_CHARS:
+        return False
     blocks=SequenceMatcher(None,before,after,autojunk=False).get_matching_blocks()
     return sum(block.size for block in blocks)>=len(before)*MIN_KEPT_RATIO
 
@@ -713,7 +723,7 @@ def _reread_if_text_dropped(lineobj,recognizer100) -> str:
     読み直した結果は、元の文字列を保ったまま長くなったときだけ採用する。
     """
     img,text=lineobj.npimg,lineobj.pred_str
-    if img is None or img.size==0:
+    if img is None or img.size==0 or _count_chars(text)<MIN_ORIGINAL_CHARS:
         return text
     # 空白を除く前の長さでも足りている行(ほとんどの行)は、画素を調べずに返す。
     longest=max(img.shape[:2])/min(img.shape[:2])
